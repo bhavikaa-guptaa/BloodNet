@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>BloodNet — Donations</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="app">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <div class="page-header">
+            <div><h1>Donations</h1><p class="page-subtitle">Track and record blood donations</p></div>
+            <button class="btn-primary" onclick="openModal('modal-add-donation')">+ Schedule Donation</button>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead><tr><th>Donor</th><th>Blood Type</th><th>Blood Bank</th><th>Date</th><th>Component</th><th>Units</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody id="donations-tbody"><tr><td colspan="8" class="loading">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </main>
+</div>
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeAllModals()"></div>
+<div class="modal hidden" id="modal-add-donation">
+    <div class="modal-header"><h3>Schedule Donation</h3><button onclick="closeAllModals()">✕</button></div>
+    <div class="modal-body">
+        <div class="form-group"><label>Donor ID *</label><input type="number" id="don-id" placeholder="Enter donor ID"></div>
+        <div class="form-row">
+            <div class="form-group"><label>Blood Bank *</label><select id="don-bank" class="bank-select"></select></div>
+            <div class="form-group"><label>Donation Date *</label><input type="datetime-local" id="don-date"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Blood Type *</label><select id="don-blood"><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div>
+            <div class="form-group"><label>Component</label><select id="don-component"><option>Whole Blood</option><option>Red Blood Cells</option><option>Plasma</option><option>Platelets</option><option>Cryoprecipitate</option></select></div>
+        </div>
+    </div>
+    <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Cancel</button><button class="btn-primary" onclick="saveDonation()">Schedule</button></div>
+</div>
+<script src="js/shared.js"></script>
+<script>
+if (!authToken) window.location.href = 'index.html';
+document.getElementById('sidebar-container').innerHTML = buildSidebar('donations');
+
+async function loadDonations() {
+    const data = await api('GET', '/donations');
+    if (!data?.success) return;
+    document.getElementById('donations-tbody').innerHTML = data.data.length ? data.data.map(d => `
+        <tr>
+            <td><strong>${d.donor_name}</strong></td>
+            <td><span class="blood-badge">${d.blood_type}</span></td>
+            <td>${d.blood_bank}</td>
+            <td>${fmtDate(d.donation_date)}</td>
+            <td>${d.component_type}</td>
+            <td>${d.units_donated}</td>
+            <td><span class="badge ${donBadge(d.status)}">${d.status}</span></td>
+            <td>${d.status === 'Scheduled' ? `
+                <button class="btn-sm btn-sm-green" onclick="updateStatus(${d.donation_id},'Completed')">✓ Complete</button>
+                <button class="btn-sm btn-sm-red" style="margin-left:4px" onclick="updateStatus(${d.donation_id},'Cancelled')">✕</button>
+            ` : '—'}</td>
+        </tr>
+    `).join('') : '<tr><td colspan="8" class="loading">No donations found</td></tr>';
+}
+
+async function updateStatus(id, status) {
+    const data = await api('PUT', `/donations/${id}/status`, { status });
+    if (data?.success) { showToast(`Donation ${status}!`, 'success'); loadDonations(); }
+    else showToast(data?.message, 'error');
+}
+
+async function saveDonation() {
+    const data = await api('POST', '/donations', { donor_id: val('don-id'), blood_bank_id: val('don-bank'), donation_date: val('don-date'), blood_type: val('don-blood'), component_type: val('don-component') });
+    if (data?.success) { showToast('Donation scheduled!', 'success'); closeAllModals(); loadDonations(); }
+    else showToast(data?.message || 'Error', 'error');
+}
+
+loadDonations();
+</script>
+</body>
+</html>

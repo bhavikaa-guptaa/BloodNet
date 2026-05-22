@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>BloodNet — Recipients</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="app">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <div class="page-header">
+            <div><h1>Recipients</h1><p class="page-subtitle">Manage blood recipients</p></div>
+            <button class="btn-primary" onclick="openModal('modal-add-recipient')">+ Add Recipient</button>
+        </div>
+        <div class="filter-bar">
+            <input type="text" id="r-search" placeholder="Search recipients..." oninput="loadRecipients()">
+            <select id="r-blood" onchange="loadRecipients()"><option value="">All Blood Types</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select>
+            <select id="r-urgency" onchange="loadRecipients()"><option value="">All Urgencies</option><option>Normal</option><option>Urgent</option><option>Critical</option></select>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead><tr><th>Name</th><th>Blood Type</th><th>Hospital</th><th>Doctor</th><th>Units</th><th>Urgency</th><th>Actions</th></tr></thead>
+                <tbody id="recipients-tbody"><tr><td colspan="7" class="loading">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </main>
+</div>
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeAllModals()"></div>
+<div class="modal hidden" id="modal-add-recipient">
+    <div class="modal-header"><h3>Register Recipient</h3><button onclick="closeAllModals()">✕</button></div>
+    <div class="modal-body">
+        <div class="form-row"><div class="form-group"><label>First Name *</label><input type="text" id="rr-fname"></div><div class="form-group"><label>Last Name *</label><input type="text" id="rr-lname"></div></div>
+        <div class="form-row"><div class="form-group"><label>Phone *</label><input type="tel" id="rr-phone"></div><div class="form-group"><label>Date of Birth *</label><input type="date" id="rr-dob"></div></div>
+        <div class="form-row"><div class="form-group"><label>Gender *</label><select id="rr-gender"><option>Male</option><option>Female</option><option>Other</option></select></div><div class="form-group"><label>Blood Type *</label><select id="rr-blood"><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div></div>
+        <div class="form-row"><div class="form-group"><label>Hospital</label><input type="text" id="rr-hospital"></div><div class="form-group"><label>Doctor Name</label><input type="text" id="rr-doctor"></div></div>
+        <div class="form-row"><div class="form-group"><label>Units Required</label><input type="number" id="rr-units" value="1" min="1"></div><div class="form-group"><label>Urgency</label><select id="rr-urgency"><option>Normal</option><option>Urgent</option><option>Critical</option></select></div></div>
+    </div>
+    <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Cancel</button><button class="btn-primary" onclick="saveRecipient()">Register</button></div>
+</div>
+<script src="js/shared.js"></script>
+<script>
+if (!authToken) window.location.href = 'index.html';
+document.getElementById('sidebar-container').innerHTML = buildSidebar('recipients');
+
+async function loadRecipients() {
+    const data = await api('GET', `/recipients?search=${encodeURIComponent(val('r-search'))}&blood_type=${val('r-blood')}&urgency=${val('r-urgency')}`);
+    if (!data?.success) return;
+    document.getElementById('recipients-tbody').innerHTML = data.data.length ? data.data.map(r => `
+        <tr>
+            <td><strong>${r.first_name} ${r.last_name}</strong></td>
+            <td><span class="blood-badge">${r.blood_type}</span></td>
+            <td>${r.hospital_name || '—'}</td>
+            <td>${r.doctor_name || '—'}</td>
+            <td><strong>${r.units_required}</strong></td>
+            <td><span class="badge ${urgencyBadge(r.urgency_level)}">${r.urgency_level}</span></td>
+            <td><button class="btn-sm btn-sm-blue" onclick="prefillRequest(${r.id},'${r.blood_type}')">Request Blood</button></td>
+        </tr>
+    `).join('') : '<tr><td colspan="7" class="loading">No recipients found</td></tr>';
+}
+
+function prefillRequest(id, bt) { window.location.href = `requests.html?recipient=${id}&blood=${bt}`; }
+
+async function saveRecipient() {
+    const data = await api('POST', '/recipients', { first_name: val('rr-fname'), last_name: val('rr-lname'), phone: val('rr-phone'), date_of_birth: val('rr-dob'), gender: val('rr-gender'), blood_type: val('rr-blood'), hospital_name: val('rr-hospital'), doctor_name: val('rr-doctor'), units_required: val('rr-units'), urgency_level: val('rr-urgency') });
+    if (data?.success) { showToast('Recipient registered!', 'success'); closeAllModals(); loadRecipients(); }
+    else showToast(data?.message || 'Error', 'error');
+}
+loadRecipients();
+</script>
+</body>
+</html>

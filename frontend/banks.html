@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>BloodNet — Blood Banks</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="app">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <div class="page-header">
+            <div><h1>Blood Banks</h1><p class="page-subtitle">Network of registered blood banks</p></div>
+            <button class="btn-primary" onclick="openModal('modal-add-bank')">+ Add Blood Bank</button>
+        </div>
+        <div class="cards-grid" id="banks-grid"><div class="loading">Loading...</div></div>
+    </main>
+</div>
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeAllModals()"></div>
+<div class="modal hidden" id="modal-add-bank">
+    <div class="modal-header"><h3>Add Blood Bank</h3><button onclick="closeAllModals()">✕</button></div>
+    <div class="modal-body">
+        <div class="form-group"><label>Bank Name *</label><input type="text" id="bb-name"></div>
+        <div class="form-row"><div class="form-group"><label>Email *</label><input type="email" id="bb-email"></div><div class="form-group"><label>Phone *</label><input type="tel" id="bb-phone"></div></div>
+        <div class="form-group"><label>Address *</label><textarea id="bb-address" rows="2"></textarea></div>
+        <div class="form-row"><div class="form-group"><label>City *</label><input type="text" id="bb-city"></div><div class="form-group"><label>License No. *</label><input type="text" id="bb-license"></div></div>
+        <div class="form-group"><label>Operating Hours</label><input type="text" id="bb-hours" placeholder="9:00 AM - 5:00 PM"></div>
+    </div>
+    <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Cancel</button><button class="btn-primary" onclick="saveBank()">Add Bank</button></div>
+</div>
+<script src="js/shared.js"></script>
+<script>
+if (!authToken) window.location.href = 'index.html';
+document.getElementById('sidebar-container').innerHTML = buildSidebar('banks');
+
+async function loadBanks() {
+    const data = await api('GET', '/bloodbanks');
+    if (!data?.success) return;
+    document.getElementById('banks-grid').innerHTML = data.data.length ? data.data.map(b => `
+        <div class="bank-card">
+            <h4>${b.name}</h4>
+            <div class="bank-city">📍 ${b.city}</div>
+            <div class="bank-meta">📞 <span>${b.phone}</span></div>
+            <div class="bank-meta">✉ <span>${b.email}</span></div>
+            <div class="bank-meta">🕐 <span>${b.operating_hours}</span></div>
+            <div class="bank-meta">📋 <span>License: ${b.license_number}</span></div>
+        </div>
+    `).join('') : '<p style="color:var(--text3);">No blood banks found</p>';
+}
+
+async function saveBank() {
+    const data = await api('POST', '/bloodbanks', { name: val('bb-name'), email: val('bb-email'), phone: val('bb-phone'), address: val('bb-address'), city: val('bb-city'), license_number: val('bb-license'), operating_hours: val('bb-hours') });
+    if (data?.success) { showToast('Blood bank added!', 'success'); closeAllModals(); loadBanks(); }
+    else showToast(data?.message || 'Error', 'error');
+}
+
+loadBanks();
+</script>
+</body>
+</html>

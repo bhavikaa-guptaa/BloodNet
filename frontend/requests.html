@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>BloodNet — Blood Requests</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="app">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <div class="page-header">
+            <div><h1>Blood Requests</h1><p class="page-subtitle">Manage incoming blood requests</p></div>
+            <button class="btn-primary" onclick="openModal('modal-add-request')">+ New Request</button>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead><tr><th>Recipient</th><th>Blood Type</th><th>Blood Bank</th><th>Units</th><th>Urgency</th><th>Required By</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody id="requests-tbody"><tr><td colspan="8" class="loading">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </main>
+</div>
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeAllModals()"></div>
+<div class="modal hidden" id="modal-add-request">
+    <div class="modal-header"><h3>New Blood Request</h3><button onclick="closeAllModals()">✕</button></div>
+    <div class="modal-body">
+        <div class="form-row">
+            <div class="form-group"><label>Recipient ID *</label><input type="number" id="req-rid"></div>
+            <div class="form-group"><label>Blood Bank *</label><select id="req-bank" class="bank-select"></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Blood Type *</label><select id="req-blood"><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div>
+            <div class="form-group"><label>Component</label><select id="req-component"><option>Whole Blood</option><option>Red Blood Cells</option><option>Plasma</option><option>Platelets</option><option>Cryoprecipitate</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Units *</label><input type="number" id="req-units" value="1" min="1"></div>
+            <div class="form-group"><label>Urgency</label><select id="req-urgency"><option>Normal</option><option>Urgent</option><option>Critical</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Required By</label><input type="date" id="req-date"></div>
+        </div>
+        <div class="form-group"><label>Notes</label><textarea id="req-notes" rows="2"></textarea></div>
+    </div>
+    <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Cancel</button><button class="btn-primary" onclick="saveRequest()">Submit</button></div>
+</div>
+<script src="js/shared.js"></script>
+<script>
+if (!authToken) window.location.href = 'index.html';
+document.getElementById('sidebar-container').innerHTML = buildSidebar('requests');
+
+// Pre-fill from URL params if coming from recipients page
+const params = new URLSearchParams(window.location.search);
+if (params.get('recipient')) {
+    window.addEventListener('load', () => {
+        openModal('modal-add-request');
+        document.getElementById('req-rid').value = params.get('recipient');
+        document.getElementById('req-blood').value = params.get('blood') || 'O+';
+    });
+}
+
+async function loadRequests() {
+    const data = await api('GET', '/requests/all');
+    if (!data?.success) return;
+    document.getElementById('requests-tbody').innerHTML = data.data.length ? data.data.map(r => `
+        <tr>
+            <td><strong>${r.recipient_name}</strong></td>
+            <td><span class="blood-badge">${r.blood_type}</span></td>
+            <td>${r.blood_bank}</td>
+            <td><strong>${r.units_requested}</strong></td>
+            <td><span class="badge ${urgencyBadge(r.urgency_level)}">${r.urgency_level}</span></td>
+            <td>${r.required_by_date ? fmtDate(r.required_by_date) : '—'}</td>
+            <td><span class="badge ${reqBadge(r.status)}">${r.status}</span></td>
+            <td style="display:flex;gap:4px;flex-wrap:wrap;">
+                ${r.status === 'Pending' ? `
+                    <button class="btn-sm btn-sm-green" onclick="updateReq(${r.request_id},'Approved')">Approve</button>
+                    <button class="btn-sm btn-sm-red" onclick="updateReq(${r.request_id},'Rejected')">Reject</button>
+                ` : r.status === 'Approved' ? `
+                    <button class="btn-sm btn-sm-blue" onclick="updateReq(${r.request_id},'Fulfilled')">Fulfill</button>
+                ` : '—'}
+            </td>
+        </tr>
+    `).join('') : '<tr><td colspan="8" class="loading">No requests found</td></tr>';
+}
+
+async function updateReq(id, status) {
+    const data = await api('PUT', `/requests/${id}/status`, { status });
+    if (data?.success) { showToast(`Request ${status}!`, 'success'); loadRequests(); }
+    else showToast(data?.message, 'error');
+}
+
+async function saveRequest() {
+    const data = await api('POST', '/requests', { recipient_id: val('req-rid'), blood_bank_id: val('req-bank'), blood_type: val('req-blood'), component_type: val('req-component'), units_requested: val('req-units'), urgency_level: val('req-urgency'), required_by_date: val('req-date'), notes: val('req-notes') });
+    if (data?.success) { showToast('Request submitted!', 'success'); closeAllModals(); loadRequests(); }
+    else showToast(data?.message || 'Error', 'error');
+}
+
+loadRequests();
+</script>
+</body>
+</html>

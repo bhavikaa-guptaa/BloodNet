@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BloodNet — Dashboard</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen" class="login-screen">
+    <div class="login-card">
+        <div class="login-logo">
+            <svg class="logo-svg" viewBox="0 0 32 32" fill="none">
+                <path d="M16 3 C16 3 5 16 5 22 C5 28.1 10 31 16 31 C22 31 27 28.1 27 22 C27 16 16 3 16 3Z" fill="#C0152A"/>
+                <path d="M16 10 C16 10 10 18.5 10 22 C10 25.3 12.7 27 16 27" fill="rgba(255,255,255,0.15)"/>
+            </svg>
+            <h1>BloodNet</h1>
+        </div>
+        <p class="login-tagline">Centralized Blood Bank Management</p>
+        <div class="form-group" style="margin-top:20px;">
+            <label>Username</label>
+            <input type="text" id="login-username" placeholder="Enter username" value="admin">
+        </div>
+        <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="login-password" placeholder="Enter password" value="password">
+        </div>
+        <button class="btn-login" onclick="doLogin()">Sign In</button>
+        <p class="login-hint">Demo: admin / password</p>
+        <div id="login-error" class="login-error hidden"></div>
+    </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="app hidden">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <div class="page-header">
+            <div>
+                <h1>Dashboard</h1>
+                <p class="page-subtitle">Real-time overview of your blood bank network</p>
+            </div>
+            <div id="alert-badge"></div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid" id="stats-grid">
+            <div class="stat-card"><div class="stat-accent accent-red"></div><div class="stat-value" id="s-donors">—</div><div class="stat-label">Total Donors</div><div class="stat-icon">♥</div></div>
+            <div class="stat-card"><div class="stat-accent accent-blue"></div><div class="stat-value" id="s-recipients">—</div><div class="stat-label">Recipients</div><div class="stat-icon">⊕</div></div>
+            <div class="stat-card"><div class="stat-accent accent-green"></div><div class="stat-value" id="s-donations">—</div><div class="stat-label">Donations Done</div><div class="stat-icon">◎</div></div>
+            <div class="stat-card"><div class="stat-accent accent-orange"></div><div class="stat-value" id="s-pending">—</div><div class="stat-label">Pending Requests</div><div class="stat-icon">⏳</div></div>
+            <div class="stat-card"><div class="stat-accent accent-red"></div><div class="stat-value" id="s-units">—</div><div class="stat-label">Units Available</div><div class="stat-icon">▦</div></div>
+            <div class="stat-card"><div class="stat-accent" style="background:#FF6B81"></div><div class="stat-value" id="s-critical" style="color:#FF6B81">—</div><div class="stat-label">Critical Requests</div><div class="stat-icon">⚡</div></div>
+        </div>
+
+        <!-- Bottom grid -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+            <div class="card">
+                <div class="card-title">Blood Type Inventory</div>
+                <div class="blood-grid" id="blood-grid"><div class="loading">Loading...</div></div>
+            </div>
+            <div class="card">
+                <div class="card-title">Recent Donations</div>
+                <div id="recent-list" style="display:flex;flex-direction:column;gap:8px;"><div class="loading">Loading...</div></div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script src="js/shared.js"></script>
+<script>
+async function doLogin() {
+    const username = document.getElementById('login-username').value.trim();
+    const password = document.getElementById('login-password').value.trim();
+    const errEl = document.getElementById('login-error');
+    errEl.classList.add('hidden');
+    try {
+        const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!data.success) { errEl.textContent = data.message; errEl.classList.remove('hidden'); return; }
+        authToken = data.token;
+        currentUser = data.user;
+        localStorage.setItem('token', authToken);
+        localStorage.setItem('user', JSON.stringify(currentUser));
+        initApp();
+    } catch (e) {
+        errEl.textContent = 'Cannot connect to server. Is the backend running?';
+        errEl.classList.remove('hidden');
+    }
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+function initApp() {
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('sidebar-container').innerHTML = buildSidebar('dashboard');
+    loadDashboard();
+}
+
+async function loadDashboard() {
+    const data = await api('GET', '/dashboard/stats');
+    if (!data?.success) return;
+    const d = data.data;
+
+    document.getElementById('s-donors').textContent = d.total_donors;
+    document.getElementById('s-recipients').textContent = d.total_recipients;
+    document.getElementById('s-donations').textContent = d.total_donations;
+    document.getElementById('s-pending').textContent = d.pending_requests;
+    document.getElementById('s-units').textContent = d.available_units ?? 0;
+    document.getElementById('s-critical').textContent = d.critical_requests;
+
+    if (d.low_stock_count > 0) {
+        const b = document.getElementById('alert-badge');
+        b.innerHTML = `<span class="badge badge-orange">⚠ ${d.low_stock_count} Low Stock</span>`;
+    }
+
+    document.getElementById('blood-grid').innerHTML = (d.blood_type_summary || []).map(bt => `
+        <div class="bt-cell">
+            <div class="bt-type">${bt.blood_type}</div>
+            <div class="bt-units">${bt.total_units} units</div>
+        </div>
+    `).join('') || '<p style="color:var(--text3);font-size:12px;grid-column:span 4;">No data</p>';
+
+    document.getElementById('recent-list').innerHTML = (d.recent_donations || []).map(r => `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg3);border-radius:7px;border-left:3px solid var(--red);">
+            <div>
+                <div style="font-weight:500;font-size:13px;">${r.donor_name}</div>
+                <div style="font-size:11px;color:var(--text3);">${r.blood_bank} · ${fmtDate(r.donation_date)}</div>
+            </div>
+            <span class="blood-badge">${r.blood_type}</span>
+        </div>
+    `).join('') || '<p style="color:var(--text3);font-size:12px;">No recent donations</p>';
+}
+
+// Auto-init if already logged in
+if (authToken && currentUser) initApp();
+</script>
+</body>
+</html>

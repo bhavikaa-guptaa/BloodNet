@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>BloodNet — Inventory</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="app">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <div class="page-header">
+            <div><h1>Inventory</h1><p class="page-subtitle">Live blood stock across all banks</p></div>
+            <button class="btn-secondary" onclick="loadInventory()">↺ Refresh</button>
+        </div>
+        <div id="alert-banner"></div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead><tr><th>Blood Bank</th><th>City</th><th>Blood Type</th><th>Component</th><th>Available</th><th>Reserved</th><th>Free Units</th><th>Status</th><th>Expiry</th></tr></thead>
+                <tbody id="inventory-tbody"><tr><td colspan="9" class="loading">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </main>
+</div>
+<div class="modal-overlay hidden" id="modal-overlay"></div>
+<script src="js/shared.js"></script>
+<script>
+if (!authToken) window.location.href = 'index.html';
+document.getElementById('sidebar-container').innerHTML = buildSidebar('inventory');
+
+async function loadInventory() {
+    const [inv, alerts] = await Promise.all([api('GET', '/inventory'), api('GET', '/inventory/alerts')]);
+    if (!inv?.success) return;
+
+    const banner = document.getElementById('alert-banner');
+    if (alerts?.data?.length > 0) {
+        banner.innerHTML = `<div class="alert-banner alert-warning">⚠ ${alerts.data.length} low stock alert(s): ${alerts.data.slice(0,3).map(a => `${a.blood_bank} – ${a.blood_type} (${a.units_available} left)`).join(', ')}</div>`;
+    }
+
+    document.getElementById('inventory-tbody').innerHTML = inv.data.length ? inv.data.map(i => `
+        <tr>
+            <td><strong>${i.blood_bank_name}</strong></td>
+            <td>${i.city}</td>
+            <td><span class="blood-badge">${i.blood_type}</span></td>
+            <td>${i.component_type}</td>
+            <td>${i.units_available}</td>
+            <td>${i.units_reserved}</td>
+            <td><strong>${i.units_free}</strong></td>
+            <td><span class="${stockClass(i.stock_status)}">${i.stock_status}</span></td>
+            <td>${i.expiry_date ? fmtDate(i.expiry_date) : '—'}</td>
+        </tr>
+    `).join('') : '<tr><td colspan="9" class="loading">No inventory data</td></tr>';
+}
+
+loadInventory();
+</script>
+</body>
+</html>
