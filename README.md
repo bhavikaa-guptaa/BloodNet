@@ -133,21 +133,6 @@ You should see:
 
 ---
 
-### Step 5 — Open the Application
-
-Open your browser and go to: **http://localhost:3000**
-
-**Default Login Credentials:**
-| Username | Password | Role  |
-|----------|----------|-------|
-| admin    | password | Admin |
-| staff1   | password | Staff |
-| doctor1  | password | Doctor |
-
-> ⚠️ Change these passwords in production!
-
----
-
 ## 🗄 Database Schema Overview
 
 | Table | Description |
